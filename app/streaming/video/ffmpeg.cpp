@@ -2141,16 +2141,30 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
 
     // Flip stats windows roughly every second
     if (LiGetMicroseconds() > m_ActiveWndVideoStats.measurementStartUs + 1000000) {
+        // CoView reads a stats line every second to show how the stream is doing
+        static const bool coview = qEnvironmentVariableIsSet("COVIEW_VIEW_ONLY");
+        bool overlay = Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug);
+
         // Update overlay stats if it's enabled
-        if (Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug)) {
+        if (overlay || coview) {
             VIDEO_STATS lastTwoWndStats = {};
             addVideoStats(m_LastWndVideoStats, lastTwoWndStats);
             addVideoStats(m_ActiveWndVideoStats, lastTwoWndStats);
 
-            stringifyVideoStats(lastTwoWndStats,
-                                Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
-                                Session::get()->getOverlayManager().getOverlayMaxTextLength());
-            Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug);
+            if (overlay) {
+                stringifyVideoStats(lastTwoWndStats,
+                                    Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
+                                    Session::get()->getOverlayManager().getOverlayMaxTextLength());
+                Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug);
+            }
+            if (coview) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                            "COVIEW: stats fps=%.0f rtt=%u dropped=%.1f mbps=%.1f",
+                            lastTwoWndStats.renderedFps,
+                            lastTwoWndStats.lastRtt,
+                            lastTwoWndStats.totalFrames ? 100.0 * lastTwoWndStats.networkDroppedFrames / lastTwoWndStats.totalFrames : 0.0,
+                            m_BwTracker.GetAverageMbps());
+            }
         }
 
         // Accumulate these values into the global stats

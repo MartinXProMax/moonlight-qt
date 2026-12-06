@@ -3,6 +3,7 @@
 #include "utils.h"
 
 #include <QDebug>
+#include <QFile>
 #include <QSslSocket>
 
 #include <openssl/pem.h>
@@ -150,6 +151,14 @@ IdentityManager::IdentityManager()
 
     m_CachedPemCert = settings.value(SER_CERT).toByteArray();
     m_CachedPrivateKey = settings.value(SER_KEY).toByteArray();
+
+    // CoView: use the identity the CoView shell hands us, which room members' hosts already trust (no PIN pairing)
+    QFile coviewCert(qEnvironmentVariable("COVIEW_CLIENT_CERT")), coviewKey(qEnvironmentVariable("COVIEW_CLIENT_KEY"));
+    if (coviewCert.open(QIODevice::ReadOnly) && coviewKey.open(QIODevice::ReadOnly)) {
+        qInfo() << "Using CoView identity from" << coviewCert.fileName();
+        m_CachedPemCert = coviewCert.readAll();
+        m_CachedPrivateKey = coviewKey.readAll();
+    }
 
     if (m_CachedPemCert.isEmpty() || m_CachedPrivateKey.isEmpty()) {
         qInfo() << "No existing credentials found";

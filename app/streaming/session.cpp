@@ -1955,12 +1955,14 @@ void Session::exec()
 
     bool needsFirstEnterCapture = false;
     bool needsPostDecoderCreationCapture = false;
+    // CoView: watch-only viewer that never captures or forwards local input
+    const bool viewOnly = qEnvironmentVariableIsSet("COVIEW_VIEW_ONLY");
 
     // Avoid capturing the mouse initially for windowed relative mode.
     // We still capture in windowed absolute mode because it doesn't
     // constrain the motion of the cursor. This allows the user to
     // easily reposition or resize the window.
-    if (m_IsFullScreen || m_Preferences->absoluteMouseMode) {
+    if (!viewOnly && (m_IsFullScreen || m_Preferences->absoluteMouseMode)) {
         // HACK: For Wayland, we wait until we get the first SDL_WINDOWEVENT_ENTER
         // event where it seems to work consistently on GNOME. For other platforms,
         // especially where SDL may call SDL_RecreateWindow(), we must only capture
@@ -2040,6 +2042,11 @@ void Session::exec()
             continue;
         }
 #endif
+        // CoView view-only: keyboard, mouse, joystick, controller, touch and gesture events
+        // (SDL_KEYDOWN up to SDL_CLIPBOARDUPDATE) never reach the host
+        if (viewOnly && event.type >= SDL_KEYDOWN && event.type < SDL_CLIPBOARDUPDATE) {
+            continue;
+        }
         switch (event.type) {
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,

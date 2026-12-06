@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QRandomGenerator>
 #include <QUrl>
+#include <QFile>
 
 #include <algorithm>
 #include <utility>
@@ -876,8 +877,14 @@ private:
             }
         }
 
+        // CoView: trust the host cert the room handed us instead of PIN pairing
+        QFile coviewServerCert(qEnvironmentVariable("COVIEW_SERVER_CERT"));
+        if (coviewServerCert.open(QIODevice::ReadOnly)) {
+            http.setServerCert(QSslCertificate(coviewServerCert.readAll()));
+        }
+
         // Fetch serverinfo again over HTTPS with the pinned cert
-        if (existingComputer != nullptr) {
+        if (existingComputer != nullptr || coviewServerCert.isOpen()) {
             Q_ASSERT(http.httpsPort() != 0);
             serverInfo = fetchServerInfo(http);
             if (serverInfo.isEmpty()) {

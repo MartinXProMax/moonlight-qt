@@ -1,6 +1,19 @@
 #include "computerseeker.h"
 #include "computermanager.h"
 #include <QTimer>
+#include <QFile>
+#include <QSslCertificate>
+
+// CoView: the sharer is whoever holds the certificate CoView pinned, at whatever address answered.
+// On one PC every CoView's host shares the same addresses, so matching by address is ambiguous.
+static const QSslCertificate& coviewServerCert()
+{
+    static const QSslCertificate cert = [] {
+        QFile file(qEnvironmentVariable("COVIEW_SERVER_CERT"));
+        return file.open(QIODevice::ReadOnly) ? QSslCertificate(file.readAll()) : QSslCertificate();
+    }();
+    return cert;
+}
 
 ComputerSeeker::ComputerSeeker(ComputerManager *manager, QString computerName, QObject *parent)
     : QObject(parent), m_ComputerManager(manager), m_ComputerName(computerName),
@@ -28,11 +41,23 @@ void ComputerSeeker::start(int timeout)
     //
     // NB: We don't do this unconditionally because it will wipe out the user's
     // manual address if they pass another reachable hostname/address.
-    if (!findMatchingComputer()) {
+    // CoView: always add by address, since a cached entry for the sharer may hold stale addresses
+    if (!coviewServerCert().isNull() || !findMatchingComputer()) {
         m_ComputerManager->addNewHostManually(m_ComputerName);
     }
 
     m_ComputerManager->startPolling();
+
+    // CoView: state-change signals can fire before the sharer matches; check the current state too
+    if (!coviewServerCert().isNull()) {
+        QTimer* recheck = new QTimer(this);
+        connect(recheck, &QTimer::timeout, this, [this] {
+            if (NvComputer* computer = findMatchingComputer()) {
+                onComputerUpdated(computer);
+            }
+        });
+        recheck->start(500);
+    }
 }
 
 void ComputerSeeker::onComputerUpdated(NvComputer *computer)
@@ -40,7 +65,13 @@ void ComputerSeeker::onComputerUpdated(NvComputer *computer)
     if (!m_TimeoutTimer->isActive()) {
         return;
     }
-    if (matchComputer(computer) && isOnline(computer)) {
+    // CoView: wait for the app list too, since polling stops once the computer is found
+    bool hasApps;
+    {
+        QReadLocker locker(&computer->lock);
+        hasApps = !computer->appList.isEmpty();
+    }
+    if (matchComputer(computer) && isOnline(computer) && (coviewServerCert().isNull() || hasApps)) {
         m_ComputerManager->stopPollingAsync();
         m_TimeoutTimer->stop();
         emit computerFound(computer);
@@ -49,6 +80,11 @@ void ComputerSeeker::onComputerUpdated(NvComputer *computer)
 
 bool ComputerSeeker::matchComputer(NvComputer *computer) const
 {
+    if (!coviewServerCert().isNull()) {
+        QReadLocker locker(&computer->lock);
+        return computer->serverCert == coviewServerCert();
+    }
+
     QString value = m_ComputerName.toLower();
 
     if (computer->name.toLower() == value || computer->uuid.toLower() == value) {

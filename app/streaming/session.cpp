@@ -1863,6 +1863,11 @@ void Session::exec()
 
     // We always want a resizable window with High DPI enabled
     Uint32 defaultWindowFlags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
+    // CoView: when the picture plays inside CoView's window, start hidden. CoView moves the window
+    // in and shows it, so it never appears on its own first (the decoder starts on that shown event).
+    if (qEnvironmentVariableIsSet("COVIEW_EMBED")) {
+        defaultWindowFlags |= SDL_WINDOW_HIDDEN;
+    }
 
     // If we're starting in windowed mode and the Moonlight GUI is maximized or
     // minimized, match that with the streaming window.

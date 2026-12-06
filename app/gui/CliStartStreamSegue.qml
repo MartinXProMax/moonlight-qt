@@ -23,6 +23,12 @@ Item {
     }
 
     function onLaunchFailed(message) {
+        if (coviewMode) {
+            // CoView shows the reason and retries by itself, so no dialog
+            console.error("COVIEW: error " + message.replace(/\s*\n+\s*/g, " "))
+            Qt.exit(1)
+            return
+        }
         errorDialog.text = message
         errorDialog.open()
         console.error(message)

@@ -1063,6 +1063,8 @@ int main(int argc, char *argv[])
     if (hasGUI) {
         engine.rootContext()->setContextProperty("initialView", initialView);
         engine.rootContext()->setContextProperty("isGuiLaunch", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
+        // CoView: errors end the process with a "COVIEW: error" line instead of waiting on a dialog
+        engine.rootContext()->setContextProperty("coviewMode", qEnvironmentVariableIsSet("COVIEW_VIEW_ONLY"));
 
         // Load the main.qml file
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));

@@ -77,6 +77,11 @@ Item {
             // If this was a CLI launch without errors, exit now
             Qt.quit()
         }
+        else if (quitAfter && coviewMode) {
+            // CoView shows the reason and reconnects by itself, so no dialog
+            console.error("COVIEW: error " + streamSegueErrorDialog.text.replace(/\s*\n+\s*/g, " "))
+            Qt.exit(1)
+        }
         else {
             // Show the Qt window again after streaming
             window.visible = true

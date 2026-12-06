@@ -9,8 +9,40 @@
 
 #include <Limelight.h>
 
+#include <QFile>
 #include <QString>
 #include <QtGlobal>
+
+#include <cmath>
+
+// CoView: the viewer's volume (0-100) is in a file CoView rewrites when its slider moves.
+// It is applied as Opus decoder gain; force reapplies it to a freshly created decoder.
+static void coviewApplyVolume(OpusMSDecoder* decoder, bool force)
+{
+    static const QString path = qEnvironmentVariable("COVIEW_VOLUME_FILE");
+    static int applied = -1;
+    if (path.isEmpty() || decoder == nullptr) {
+        return;
+    }
+
+    int volume = 100;
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        bool ok;
+        int v = file.readAll().trimmed().toInt(&ok);
+        if (ok) {
+            volume = qBound(0, v, 100);
+        }
+    }
+    if (volume == applied && !force) {
+        return;
+    }
+    applied = volume;
+
+    // Opus gain is in 1/256 dB; -128 dB is silence
+    int gain = volume == 0 ? -32768 : (int)(20 * std::log10(volume / 100.0) * 256);
+    opus_multistream_decoder_ctl(decoder, OPUS_SET_GAIN(gain));
+}
 
 #define TRY_INIT_RENDERER(renderer, opusConfig)        \
 {                                                      \
@@ -89,6 +121,8 @@ bool Session::initializeAudioRenderer()
                      error);
         return false;
     }
+
+    coviewApplyVolume(m_OpusDecoder, true);
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                 "Audio stream has %d channels",
@@ -184,6 +218,11 @@ void Session::arDecodeAndPlaySample(char* sampleData, int sampleLength)
     }
 
     s_ActiveSession->m_AudioSampleCount++;
+
+    // Pick up a new volume about once a second (200 samples)
+    if ((s_ActiveSession->m_AudioSampleCount % 200) == 0) {
+        coviewApplyVolume(s_ActiveSession->m_OpusDecoder, false);
+    }
 
     // If audio is muted, don't decode or play the audio
     if (s_ActiveSession->m_AudioMuted) {

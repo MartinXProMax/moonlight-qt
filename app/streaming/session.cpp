@@ -1756,6 +1756,9 @@ bool Session::startConnectionAsync()
         return false;
     }
 
+    // CoView watches for this line to tell "connecting" from "watching"
+    qInfo() << "COVIEW: stream started";
+
     emit connectionStarted();
     return true;
 }

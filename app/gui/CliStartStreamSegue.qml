@@ -19,7 +19,8 @@ Item {
             "session": session,
             "quitAfter": true
         })
-        stackView.push(segue)
+        // StreamSegue starts decoder setup on activation, after the push animation.
+        stackView.push(segue, coviewMode ? StackView.Immediate : StackView.PushTransition)
     }
 
     function onLaunchFailed(message) {

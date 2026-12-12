@@ -1655,14 +1655,27 @@ bool Session::startConnectionAsync()
 
     try {
         NvHTTP http(m_Computer);
-        http.startApp(m_Computer->currentGameId != 0 ? "resume" : "launch",
-                      m_Computer->isNvidiaServerSoftware,
-                      m_App.id, &m_StreamConfig,
-                      enableGameOptimizations,
-                      m_Preferences->playAudioOnHost,
-                      m_InputHandler->getAttachedGamepadMask(),
-                      !m_Preferences->multiController,
-                      rtspSessionUrl);
+        const auto start = [&](const QString& verb) {
+            http.startApp(verb, m_Computer->isNvidiaServerSoftware,
+                          m_App.id, &m_StreamConfig,
+                          enableGameOptimizations,
+                          m_Preferences->playAudioOnHost,
+                          m_InputHandler->getAttachedGamepadMask(),
+                          !m_Preferences->multiController,
+                          rtspSessionUrl);
+        };
+        const bool launch = m_Computer->currentGameId == 0;
+        try {
+            start(launch ? "launch" : "resume");
+        } catch (const GfeHttpResponseException& e) {
+            // Another viewer may have launched this share after we read serverinfo.
+            if (!launch || !qEnvironmentVariableIsSet("COVIEW_VIEW_ONLY") || m_App.name != "CoView" ||
+                    e.getStatusCode() != 400 || QByteArray(e.getStatusMessage()) != "An app is already running on this host" ||
+                    NvHTTP::getCurrentGame(http.getServerInfo(NvHTTP::NVLL_ERROR, true)) != m_App.id) {
+                throw;
+            }
+            start("resume");
+        }
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
         return false;

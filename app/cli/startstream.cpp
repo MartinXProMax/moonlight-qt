@@ -85,6 +85,10 @@ public:
                     m_Computer = event.computer;
                     m_TimeoutTimer->start(APP_SEEK_TIMEOUT);
                     emit q->searchingApp();
+                    // CoView's seeker can finish from its timer after the last app-list signal.
+                    if (qEnvironmentVariableIsSet("COVIEW_VIEW_ONLY")) {
+                        handleEvent(Event::ComputerUpdated);
+                    }
                 } else {
                     m_State = StateFailure;
                     QString msg = QObject::tr("Computer %1 has not been paired. "
@@ -97,16 +101,20 @@ public:
         // Occurs when a computer is updated
         case Event::ComputerUpdated:
             if (m_State == StateSeekApp) {
+                QReadLocker locker(&m_Computer->lock);
                 int index = getAppIndex();
                 if (-1 != index) {
                     app = m_Computer->appList[index];
                     m_TimeoutTimer->stop();
                     if (isNotStreaming() || isStreamingApp(app)) {
                         m_State = StateStartSession;
+                        locker.unlock();
                         session = new Session(m_Computer, app, m_Preferences);
                         emit q->sessionCreated(app.name, session);
                     } else {
-                        emit q->appQuitRequired(getCurrentAppName());
+                        const QString name = getCurrentAppName();
+                        locker.unlock();
+                        emit q->appQuitRequired(name);
                     }
                 }
             }

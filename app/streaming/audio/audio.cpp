@@ -1,5 +1,6 @@
 #include "../session.h"
 #include "renderers/renderer.h"
+#include "../playoutbuffer.h"
 
 #ifdef HAVE_SLAUDIO
 #include "renderers/slaud.h"
@@ -166,17 +167,30 @@ bool Session::testAudio(int audioConfiguration)
     return true;
 }
 
+// CoView: the playout buffer's audio half (see playoutbuffer.h)
+static PlayoutBuffer::AudioDelayLine s_AudioDelay;
+
 int Session::arInit(int /* audioConfiguration */,
                     const POPUS_MULTISTREAM_CONFIGURATION opusConfig,
                     void* /* arContext */, int /* arFlags */)
 {
     SDL_memcpy(&s_ActiveSession->m_OriginalAudioConfig, opusConfig, sizeof(*opusConfig));
     s_ActiveSession->initializeAudioRenderer();
+
+    // CoView: with COVIEW_BUFFER_MS set, packets wait in the delay line and its thread plays them
+    if (opusConfig->sampleRate > 0) {
+        s_AudioDelay.start(PlayoutBuffer::delayMs(),
+                           (uint64_t)opusConfig->samplesPerFrame * 1000000 / opusConfig->sampleRate,
+                           [](char* data, int length) { playAudioPacket(data, length); });
+    }
     return 0;
 }
 
 void Session::arCleanup()
 {
+    // The delay line's thread plays through the renderer and decoder, so it goes first
+    s_AudioDelay.stop();
+
     delete s_ActiveSession->m_AudioRenderer;
     s_ActiveSession->m_AudioRenderer = nullptr;
 
@@ -185,6 +199,15 @@ void Session::arCleanup()
 }
 
 void Session::arDecodeAndPlaySample(char* sampleData, int sampleLength)
+{
+    if (s_AudioDelay.active()) {
+        s_AudioDelay.push(sampleData, sampleLength);
+        return;
+    }
+    playAudioPacket(sampleData, sampleLength);
+}
+
+void Session::playAudioPacket(char* sampleData, int sampleLength)
 {
     int samplesDecoded;
 

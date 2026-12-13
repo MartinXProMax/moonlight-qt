@@ -236,6 +236,11 @@ private:
     static
     void arDecodeAndPlaySample(char* sampleData, int sampleLength);
 
+    // CoView: decodes and plays one packet, straight from arDecodeAndPlaySample() or later from
+    // the playout buffer's delay line
+    static
+    void playAudioPacket(char* sampleData, int sampleLength);
+
     static
     int drSetup(int videoFormat, int width, int height, int frameRate, void*, int);
 

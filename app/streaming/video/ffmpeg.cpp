@@ -2,6 +2,7 @@
 #include <Limelight.h>
 #include "utils.h"
 #include "streaming/session.h"
+#include "streaming/playoutbuffer.h"
 
 #include <QMap>
 
@@ -282,7 +283,7 @@ void FFmpegVideoDecoder::reset()
     // It might be touching things we're about to free.
     if (m_DecoderThread != nullptr) {
         SDL_AtomicSet(&m_DecoderThreadShouldQuit, 1);
-        LiWakeWaitForVideoFrame();
+        PlayoutBuffer::Video::wakeWait();
         SDL_WaitThread(m_DecoderThread, NULL);
         SDL_AtomicSet(&m_DecoderThreadShouldQuit, 0);
         m_DecoderThread = nullptr;
@@ -1878,12 +1879,12 @@ void FFmpegVideoDecoder::decoderThreadProc()
 
             // Waiting for input. All output frames have been received.
             // Block until we receive a new frame from the host.
-            if (!LiWaitForNextVideoFrame(&handle, &du)) {
+            if (!PlayoutBuffer::Video::waitForNextFrame(&handle, &du)) {
                 // This might be a signal from the main thread to exit
                 continue;
             }
 
-            LiCompleteVideoFrame(handle, submitDecodeUnit(du));
+            PlayoutBuffer::Video::completeFrame(handle, submitDecodeUnit(du));
         }
 
         if (m_FramesIn != m_FramesOut) {
@@ -2068,9 +2069,9 @@ void FFmpegVideoDecoder::decoderThreadProc()
 
                     // No output data, so let's try to submit more input data,
                     // while we're waiting for this to frame to come back.
-                    if (LiPollNextVideoFrame(&handle, &du)) {
+                    if (PlayoutBuffer::Video::pollNextFrame(&handle, &du)) {
                         // FIXME: Handle EAGAIN on avcodec_send_packet() properly?
-                        LiCompleteVideoFrame(handle, submitDecodeUnit(du));
+                        PlayoutBuffer::Video::completeFrame(handle, submitDecodeUnit(du));
                     }
                     else {
                         // No output data or input data. Let's wait a little bit.

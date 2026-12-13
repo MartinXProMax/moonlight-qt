@@ -1,4 +1,5 @@
 #include "session.h"
+#include "playoutbuffer.h"
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
@@ -1293,6 +1294,9 @@ private:
         // LiStartConnection() and LiStopConnection().
         SDL_assert(m_Session->m_VideoDecoder == nullptr);
 
+        // CoView: stop the playout buffer while the connection's frame queue still exists
+        PlayoutBuffer::Video::stop();
+
         // Finish cleanup of the connection state
         LiStopConnection();
 
@@ -1768,6 +1772,9 @@ bool Session::startConnectionAsync()
         // listener.
         return false;
     }
+
+    // CoView: with COVIEW_BUFFER_MS set, start holding frames back now that the connection is up
+    PlayoutBuffer::Video::start();
 
     // CoView watches for this line to tell "connecting" from "watching"
     qInfo() << "COVIEW: stream started";
@@ -2307,6 +2314,9 @@ void Session::exec()
 
             // Request an IDR frame to complete the reset
             LiRequestIdrFrame();
+
+            // CoView: the new decoder can't use the frames held before the IDR frame
+            PlayoutBuffer::Video::flushUntilIdr();
 
             // Set HDR mode. We may miss the callback if we're in the middle
             // of recreating our decoder at the time the HDR transition happens.
